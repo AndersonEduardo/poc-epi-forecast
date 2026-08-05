@@ -85,7 +85,9 @@ locals {
   github_oidc_provider_url = "token.actions.githubusercontent.com"
   github_repo_subjects = [
     "repo:AndersonEduardo/poc-epi-forecast:*",
-    "repo:andersoneduardo/poc-epi-forecast:*"
+    "repo:andersoneduardo/poc-epi-forecast:*",
+    "repo:AndersonEduardo*/poc-epi-forecast*:*",
+    "repo:andersoneduardo*/poc-epi-forecast*:*"
   ]
 }
 
