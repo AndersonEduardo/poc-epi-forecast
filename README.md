@@ -1,32 +1,82 @@
 # Epidemiological Forecast API
 
-V1 de uma API de forecast epidemiologico com FastAPI, upload assincrono, scheduler em processo unico, storage local ou S3, Docker, Terraform e GitHub Actions para deploy em ECS Fargate.
+API V1 de forecast epidemiológico com FastAPI, upload assíncrono de datasets, scheduler em processo único, storage local ou Amazon S3, Docker, Terraform e GitHub Actions para deploy em Amazon ECS Fargate.
+
+Este repositório nasceu como uma prova de conceito local e já contém os artefatos necessários para implantação em uma conta AWS própria.
+
+## Documentação Principal
+
+- [Tutorial de uso e deploy na AWS](docs/deploy-aws.md)
+- [Tutorial para remover a infraestrutura AWS](docs/teardown-aws.md)
+
+Use os documentos acima para entregar o projeto a outro time, subir a aplicação em uma nova conta AWS, operar o deploy via GitHub Actions ou destruir a infraestrutura para evitar custos.
+
+## Arquitetura
+
+```text
+GitHub Actions -> Amazon ECR -> ECS Fargate -> S3 privado
+                                      |
+                                      v
+                              Application Load Balancer
+```
+
+Características da V1:
+
+- FastAPI e APScheduler rodam no mesmo container.
+- ECS Fargate roda com `desired_count = 1`.
+- Uvicorn usa um único worker.
+- O storage pode ser local ou S3, selecionado por variável de ambiente.
+- O bucket S3 da aplicação é privado.
+- A task ECS usa IAM Role, sem credenciais AWS hardcoded.
+- O ALB usa `/health` como health check.
+- GitHub Actions autentica na AWS via OIDC.
+
+Escalar para mais de uma task exige separar o scheduler ou adicionar coordenação distribuída.
 
 ## Desenvolvimento Local
 
+Pré-requisitos locais:
+
+- Python 3.12
+- `uv`
+- Docker, opcional para execução em container
+
+Instale dependências e rode os testes:
+
 ```bash
 uv sync --extra dev
+uv run pytest
+uv run ruff check .
+```
+
+Suba a API local:
+
+```bash
 uv run uvicorn app.main:app --reload
 ```
 
-Sem `uv`, instale o pacote em um ambiente Python 3.12:
+A API fica disponível em:
 
-```bash
-pip install -e ".[dev]"
-uvicorn app.main:app --reload
+```text
+http://127.0.0.1:8000
 ```
 
-A API sobe em `http://127.0.0.1:8000`.
+Teste:
 
-## Configuracao
+```bash
+curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8000/ready
+```
 
-Copie `.env.example` para `.env` se quiser customizar:
+## Configuração
+
+Copie o exemplo de ambiente se quiser customizar a execução local:
 
 ```bash
 cp .env.example .env
 ```
 
-Principais variaveis:
+Principais variáveis:
 
 ```text
 APP_ENV=local
@@ -46,28 +96,26 @@ MODEL_ID=deterministic-baseline-v1
 FORECAST_HORIZON=12
 ```
 
-Quando `API_KEY` estiver preenchida, envie `X-API-Key` nas rotas protegidas. `/health` permanece publico.
+Quando `API_KEY` estiver preenchida, envie `X-API-Key` nas rotas protegidas. `/health` permanece público.
 
-### Storage local
+### Storage Local
 
 ```text
 STORAGE_BACKEND=local
 LOCAL_STORAGE_PATH=.local_storage
 ```
 
-### Storage S3 em desenvolvimento
-
-Configure credenciais por AWS CLI/SSO, nunca no codigo:
+### Storage S3
 
 ```text
 STORAGE_BACKEND=s3
 AWS_REGION=sa-east-1
-S3_BUCKET_NAME=seu-bucket-dev
+S3_BUCKET_NAME=nome-do-bucket
 ```
 
-Em ECS, o `boto3` usa automaticamente a ECS Task Role.
+Localmente, o `boto3` usa a cadeia padrão de credenciais da AWS CLI. Em ECS, ele usa automaticamente a ECS Task Role.
 
-## Fluxo principal
+## Fluxo da API
 
 Upload de dataset:
 
@@ -81,7 +129,7 @@ curl -X POST http://127.0.0.1:8000/datasets \
   -F "source=fixture"
 ```
 
-A resposta retorna `202 Accepted` com `dataset_id` e `job_id`. O APScheduler procura jobs `pending`, executa a inferencia baseline e salva a previsao.
+A resposta retorna `202 Accepted` com `dataset_id` e `job_id`. O scheduler busca jobs `pending`, executa a inferência baseline e salva a previsão.
 
 Consultar status:
 
@@ -89,7 +137,7 @@ Consultar status:
 curl http://127.0.0.1:8000/jobs/{job_id}
 ```
 
-Consultar previsao:
+Consultar previsão:
 
 ```bash
 curl http://127.0.0.1:8000/predictions/{prediction_id}
@@ -98,7 +146,7 @@ curl http://127.0.0.1:8000/predictions/latest
 
 ## Contrato do CSV
 
-O CSV minimo precisa das colunas:
+O CSV mínimo precisa das colunas:
 
 ```csv
 date,cases
@@ -106,232 +154,57 @@ date,cases
 2026-05-10,112
 ```
 
-`date` deve estar em ISO `YYYY-MM-DD`; `cases` deve ser numerico.
+`date` deve estar em ISO `YYYY-MM-DD`; `cases` deve ser numérico.
 
-## Inferencia local
+## Inferência Local
 
 ```bash
 uv run python scripts/local_inference.py --input tests/fixtures/reference_input.csv
 ```
 
-O baseline V1 calcula uma tendencia deterministica usando as observacoes recentes. Ele nao inventa intervalo de incerteza; por isso `lower_bound` e `upper_bound` nao aparecem na previsao.
+O baseline V1 calcula uma tendência determinística usando as observações recentes. Ele não inventa intervalo de incerteza; por isso `lower_bound` e `upper_bound` não aparecem na previsão.
 
 ## Docker
 
 ```bash
-docker build -t epi-forecast-api .
+docker build --platform linux/amd64 -t epi-forecast-api .
 docker run -p 8000:8000 epi-forecast-api
 ```
 
-Ou com compose:
+Ou com Compose:
 
 ```bash
 cp .env.example .env
 docker compose up --build
 ```
 
-O container usa um unico worker Uvicorn para evitar multiplas instancias do scheduler.
-
-## Testes
-
-```bash
-uv run pytest
-uv run ruff check .
-```
+O container usa um único worker Uvicorn para evitar múltiplas instâncias do scheduler.
 
 ## Estrutura
 
 - `app/api`: rotas FastAPI.
 - `app/scheduler`: APScheduler e processamento de jobs.
-- `app/model`: preprocessamento e baseline de inferencia plugavel.
-- `app/services`: storage local/S3, metadados e previsoes.
-- `tests`: testes unitarios, API e storage.
-- `infrastructure/terraform/bootstrap`: state bucket, ECR e OIDC GitHub.
-- `infrastructure/terraform/application`: S3, ECS Fargate, ALB, IAM e CloudWatch.
+- `app/model`: pré-processamento e baseline de inferência plugável.
+- `app/services`: storage local/S3, metadados e previsões.
+- `tests`: testes unitários, API e storage.
+- `infrastructure/terraform/bootstrap`: bucket de state, ECR e OIDC GitHub.
+- `infrastructure/terraform/application`: S3, ECS Fargate, ALB, IAM, VPC e CloudWatch.
 - `.github/workflows`: CI, Terraform plan/apply e deploy.
+- `docs`: guias operacionais de deploy e remoção de infraestrutura.
 
-## AWS
+## CI/CD
 
-Arquitetura V1:
+Workflows disponíveis:
 
-```text
-GitHub Actions -> ECR -> ECS Fargate -> S3
-                         |
-                         v
-                    ALB publico
-```
+- `ci.yml`: lint, testes, build Docker e validação Terraform.
+- `terraform-plan.yml`: plano Terraform em pull requests que alteram infraestrutura.
+- `terraform-apply.yml`: aplicação manual de Terraform por ambiente.
+- `deploy.yml`: em push para `main`, roda testes, cria imagem `sha-${GITHUB_SHA}`, publica no ECR, registra nova task definition e atualiza o ECS Service.
 
-Para reduzir custo, a task ECS roda em subnet publica com IP publico, mas o security group da task aceita a porta `8000` somente a partir do security group do ALB. O bucket S3 fica privado e a aplicacao acessa AWS por IAM Role.
+Para configurar o CI/CD em outra conta AWS, siga [docs/deploy-aws.md](docs/deploy-aws.md).
 
-Restricoes importantes:
+## Remoção da Infraestrutura
 
-- `desired_count = 1`
-- sem autoscaling
-- um worker Uvicorn
-- FastAPI e scheduler no mesmo container
-- sem NAT Gateway
+Para destruir os recursos AWS e evitar custos residuais, siga [docs/teardown-aws.md](docs/teardown-aws.md).
 
-Escalar para mais de uma task exige separar o scheduler ou adicionar coordenacao distribuida.
-
-### Pre-requisitos
-
-- AWS CLI autenticado por SSO ou perfil administrativo para o primeiro bootstrap.
-- Terraform `>= 1.6`.
-- Docker.
-- Repositorio GitHub com Actions habilitado.
-- Permissao para criar S3, ECR, IAM, VPC, ALB, ECS e CloudWatch Logs.
-
-### 1. Bootstrap
-
-```bash
-cd infrastructure/terraform/bootstrap
-cp environments/dev.tfvars.example environments/dev.tfvars
-```
-
-Edite `environments/dev.tfvars`:
-
-```text
-terraform_state_bucket_name
-github_owner
-github_repository
-github_branch
-```
-
-Se sua conta ja tem provider OIDC do GitHub, preencha `existing_github_oidc_provider_arn`.
-
-```bash
-terraform init
-terraform fmt -check -recursive
-terraform validate
-terraform apply -var-file=environments/dev.tfvars
-terraform output
-```
-
-Guarde:
-
-```text
-github_actions_role_arn
-ecr_repository_url
-terraform_state_bucket_name
-```
-
-### 2. Primeira imagem no ECR
-
-```bash
-AWS_REGION=sa-east-1
-ECR_REPOSITORY=epi-forecast-api
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-IMAGE_URI="$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPOSITORY:sha-initial"
-
-aws ecr get-login-password --region "$AWS_REGION" \
-  | docker login --username AWS --password-stdin "$ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
-
-docker build --platform linux/amd64 -t "$IMAGE_URI" .
-docker push "$IMAGE_URI"
-```
-
-### 3. Application stack
-
-```bash
-cd infrastructure/terraform/application
-cp environments/dev.tfvars.example environments/dev.tfvars
-```
-
-Edite:
-
-```text
-app_bucket_name
-container_image
-ecr_repository_name
-certificate_arn, opcional
-api_key_ssm_parameter_arn, opcional
-```
-
-```bash
-terraform init
-terraform fmt -check -recursive
-terraform validate
-terraform plan -var-file=environments/dev.tfvars
-terraform apply -var-file=environments/dev.tfvars
-terraform output
-```
-
-O ALB usa `/health` como health check. A URL publica aparece em `alb_dns_name`.
-
-### 4. GitHub OIDC e variaveis
-
-Configure GitHub Variables:
-
-```text
-AWS_ROLE_ARN
-AWS_REGION
-ECR_REPOSITORY
-ECS_CLUSTER
-ECS_SERVICE
-ECS_TASK_DEFINITION
-ECS_CONTAINER_NAME
-```
-
-Valores tipicos saem de `terraform output`.
-
-Use GitHub Secrets apenas para segredos reais. A `API_KEY` da aplicacao deve ficar no SSM Parameter Store, e o ARN deve ser informado em `api_key_ssm_parameter_arn`.
-
-### 5. CI/CD
-
-Workflows:
-
-- `ci.yml`: lint, testes, Docker build e Terraform validate.
-- `terraform-plan.yml`: plan em PRs que alterem Terraform.
-- `terraform-apply.yml`: apply manual por ambiente.
-- `deploy.yml`: em push para `main`, testa, builda imagem `sha-${GITHUB_SHA}`, publica no ECR, registra nova task definition e atualiza ECS.
-
-### Deploy posterior
-
-Depois do primeiro setup, um merge em `main` executa o deploy automaticamente.
-
-Para atualizar infra:
-
-```bash
-gh workflow run terraform-apply.yml -f environment=dev -f stack=application
-```
-
-### Logs
-
-```bash
-aws logs tail /ecs/epi-forecast-dev --follow --region sa-east-1
-```
-
-### Rollback
-
-1. Identifique uma imagem anterior:
-
-```bash
-aws ecr describe-images \
-  --repository-name epi-forecast-api \
-  --query 'imageDetails[].imageTags[]' \
-  --output table
-```
-
-2. Registre uma nova revision da task definition apontando para a imagem anterior, ou selecione uma revision anterior ainda existente.
-
-3. Atualize o ECS Service:
-
-```bash
-aws ecs update-service \
-  --cluster epi-forecast-prod \
-  --service epi-forecast-prod \
-  --task-definition epi-forecast-prod:REVISION
-
-aws ecs wait services-stable \
-  --cluster epi-forecast-prod \
-  --services epi-forecast-prod
-```
-
-### Destruicao de dev
-
-```bash
-cd infrastructure/terraform/application
-terraform destroy -var-file=environments/dev.tfvars
-```
-
-Cuidado: buckets S3 nao vazios podem bloquear a destruicao. Em producao, destruir remove infraestrutura e pode causar perda de dados se objetos forem apagados manualmente. Nao destrua o bucket de state remoto sem migrar ou arquivar o state.
+Não apague manualmente o bucket de state antes de destruir os stacks Terraform.
