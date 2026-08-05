@@ -84,9 +84,8 @@ locals {
   github_oidc_provider_arn = var.existing_github_oidc_provider_arn != "" ? var.existing_github_oidc_provider_arn : aws_iam_openid_connect_provider.github[0].arn
   github_oidc_provider_url = "token.actions.githubusercontent.com"
   github_repo_subjects = [
-    "repo:${var.github_owner}/${var.github_repository}:ref:refs/heads/${var.github_branch}",
-    "repo:${var.github_owner}/${var.github_repository}:environment:dev",
-    "repo:${var.github_owner}/${var.github_repository}:environment:prod"
+    "repo:AndersonEduardo/poc-epi-forecast:*",
+    "repo:andersoneduardo/poc-epi-forecast:*"
   ]
 }
 
