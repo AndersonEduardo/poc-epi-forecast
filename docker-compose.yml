@@ -1,0 +1,15 @@
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      LOCAL_STORAGE_PATH: /app/.local_storage
+      STORAGE_BACKEND: local
+    volumes:
+      - epi_forecast_storage:/app/.local_storage
+
+volumes:
+  epi_forecast_storage:

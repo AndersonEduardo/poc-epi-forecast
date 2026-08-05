@@ -1,0 +1,55 @@
+name: Terraform Apply
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Environment to apply"
+        required: true
+        type: choice
+        options: ["dev", "prod"]
+      stack:
+        description: "Terraform stack"
+        required: true
+        type: choice
+        options: ["bootstrap", "application"]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Terraform init
+        working-directory: infrastructure/terraform/${{ inputs.stack }}
+        run: terraform init
+
+      - name: Terraform fmt
+        working-directory: infrastructure/terraform/${{ inputs.stack }}
+        run: terraform fmt -check -recursive
+
+      - name: Terraform validate
+        working-directory: infrastructure/terraform/${{ inputs.stack }}
+        run: terraform validate
+
+      - name: Terraform plan
+        working-directory: infrastructure/terraform/${{ inputs.stack }}
+        run: terraform plan -var-file=environments/${{ inputs.environment }}.tfvars -out=tfplan
+
+      - name: Terraform apply
+        working-directory: infrastructure/terraform/${{ inputs.stack }}
+        run: terraform apply -auto-approve tfplan

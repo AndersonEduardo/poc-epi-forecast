@@ -1,0 +1,9 @@
+aws_region          = "sa-east-1"
+project_name        = "epi-forecast"
+environment         = "prod"
+app_bucket_name     = "CHANGE-ME-epi-forecast-prod"
+ecr_repository_name = "epi-forecast-api"
+container_image     = "CHANGE-ME.dkr.ecr.sa-east-1.amazonaws.com/epi-forecast-api:sha-initial"
+desired_count       = 1
+cpu                 = 512
+memory              = 2048

@@ -1,0 +1,37 @@
+[project]
+name = "poc-epi-forecast"
+version = "0.1.0"
+description = "Local V1 epidemiological forecast API with async jobs and pluggable inference"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "apscheduler>=3.10.4",
+    "boto3>=1.35.24",
+    "fastapi>=0.115.0",
+    "pydantic-settings>=2.5.2",
+    "python-multipart>=0.0.9",
+    "uvicorn[standard]>=0.30.6",
+]
+
+[project.optional-dependencies]
+dev = [
+    "botocore>=1.35.24",
+    "httpx>=0.27.2",
+    "pytest>=8.3.2",
+    "ruff>=0.8.0",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"app/api/*.py" = ["B008"]
+"scripts/local_inference.py" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

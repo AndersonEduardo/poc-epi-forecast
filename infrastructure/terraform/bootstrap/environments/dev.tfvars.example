@@ -1,0 +1,8 @@
+aws_region                  = "sa-east-1"
+project_name                = "epi-forecast"
+environment                 = "dev"
+terraform_state_bucket_name = "CHANGE-ME-epi-forecast-dev-tfstate"
+ecr_repository_name         = "epi-forecast-api"
+github_owner                = "CHANGE-ME"
+github_repository           = "poc-epi-forecast"
+github_branch               = "main"

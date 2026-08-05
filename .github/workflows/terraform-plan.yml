@@ -1,0 +1,46 @@
+name: Terraform Plan
+
+on:
+  pull_request:
+    paths:
+      - "infrastructure/terraform/**"
+      - ".github/workflows/terraform-plan.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    environment: dev
+    strategy:
+      matrix:
+        stack: [bootstrap, application]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.0
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Terraform init
+        working-directory: infrastructure/terraform/${{ matrix.stack }}
+        run: terraform init
+
+      - name: Terraform fmt
+        working-directory: infrastructure/terraform/${{ matrix.stack }}
+        run: terraform fmt -check -recursive
+
+      - name: Terraform validate
+        working-directory: infrastructure/terraform/${{ matrix.stack }}
+        run: terraform validate
+
+      - name: Terraform plan
+        working-directory: infrastructure/terraform/${{ matrix.stack }}
+        run: terraform plan -var-file=environments/dev.tfvars
