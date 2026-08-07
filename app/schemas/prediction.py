@@ -3,13 +3,18 @@ from pydantic import BaseModel
 
 class ForecastPoint(BaseModel):
     date: str
+    series: str
     point_estimate: float
+    lower_bound: float | None = None
+    upper_bound: float | None = None
 
 
 class ModelInfo(BaseModel):
     model_id: str
     forecast_horizon: int
     git_commit: str | None = None
+    artifact_version: str | None = None
+    artifact_uri: str | None = None
 
 
 class PredictionInput(BaseModel):

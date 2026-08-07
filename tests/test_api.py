@@ -18,9 +18,9 @@ def test_health_and_ready(tmp_path) -> None:
         assert client.get("/health").json() == {"status": "ok"}
         ready = client.get("/ready").json()
 
-    assert ready["status"] == "ready"
+    assert ready["status"] == "not_ready"
     assert ready["storage"] is True
-    assert ready["model_loaded"] is True
+    assert ready["model_loaded"] is False
 
 
 def test_upload_and_get_dataset(tmp_path) -> None:

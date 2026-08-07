@@ -10,10 +10,10 @@ def test_sha256_bytes() -> None:
 
 def test_filesystem_storage_round_trip(tmp_path) -> None:
     storage = FilesystemStorage(tmp_path)
-    storage.write_bytes("data/raw/ds_test/dataset.csv", b"date,cases\n2026-01-01,1\n")
+    storage.write_bytes("data/raw/ds_test/dataset.csv", b"data,RO,AC,AM,RR,PA,AP,TO\n2026-01,1,2,3,4,5,6,7\n")
     storage.write_json("state/jobs/job_test.json", {"status": "pending"})
 
-    assert storage.read_bytes("data/raw/ds_test/dataset.csv").startswith(b"date")
+    assert storage.read_bytes("data/raw/ds_test/dataset.csv").startswith(b"data")
     assert storage.read_json("state/jobs/job_test.json") == {"status": "pending"}
 
 

@@ -1,32 +1,49 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from typing import Any
+
+from darts import TimeSeries
 
 from app.config import Settings
-from app.model.preprocessing import Observation
+from app.model.loader import ModelLoader
+from app.model.preprocessing import EpidemiologicalSeries
 from app.schemas.prediction import ForecastPoint
 
 
-class DeterministicBaselineForecaster:
-    def __init__(self, settings: Settings):
+class DartsNBeatsForecaster:
+    def __init__(self, settings: Settings, model_loader: ModelLoader):
         self.settings = settings
+        self.model_loader = model_loader
 
-    def predict(self, observations: list[Observation]) -> list[ForecastPoint]:
-        horizon = self.settings.forecast_horizon
-        last = observations[-1]
-        recent = observations[-min(4, len(observations)) :]
-        if len(recent) == 1:
-            trend = 0.0
-        else:
-            trend = (recent[-1].cases - recent[0].cases) / (len(recent) - 1)
+    def predict(self, series: EpidemiologicalSeries) -> list[ForecastPoint]:
+        self.model_loader.ensure_loaded()
+        model = self.model_loader.model
+        scaler = self.model_loader.scaler
+        if model is None or scaler is None:
+            raise RuntimeError("Model artifacts are not loaded")
 
-        forecast: list[ForecastPoint] = []
-        for step in range(1, horizon + 1):
-            estimate = max(0.0, last.cases + trend * step)
-            forecast.append(
+        darts_series = TimeSeries.from_dataframe(
+            series.dataframe,
+            time_col=series.time_col,
+            value_cols=series.value_cols,
+        ).astype("float32")
+        scaled_series = scaler.transform(darts_series)
+        forecast_scaled = model.predict(n=self.settings.forecast_horizon, series=scaled_series)
+        forecast = scaler.inverse_transform(forecast_scaled)
+        return _forecast_points(forecast)
+
+
+def _forecast_points(forecast: Any) -> list[ForecastPoint]:
+    dataframe = forecast.to_dataframe() if hasattr(forecast, "to_dataframe") else forecast.pd_dataframe()
+    points: list[ForecastPoint] = []
+    for timestamp, row in dataframe.iterrows():
+        date = timestamp.date().isoformat() if hasattr(timestamp, "date") else str(timestamp)
+        for component, value in row.items():
+            points.append(
                 ForecastPoint(
-                    date=(last.date + timedelta(days=7 * step)).isoformat(),
-                    point_estimate=round(estimate, 2),
+                    date=date,
+                    series=str(component),
+                    point_estimate=round(float(value), 6),
                 )
             )
-        return forecast
+    return points

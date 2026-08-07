@@ -5,7 +5,7 @@ import logging
 from time import perf_counter
 
 from app.config import Settings
-from app.model.inference import DeterministicBaselineForecaster
+from app.model.inference import DartsNBeatsForecaster
 from app.model.loader import ModelLoader
 from app.model.preprocessing import parse_epidemiological_csv
 from app.schemas.job import JobState
@@ -26,13 +26,14 @@ class ProcessingJobRunner:
         metadata_service: MetadataService,
         prediction_repository: PredictionRepository,
         model_loader: ModelLoader,
+        forecaster: object | None = None,
     ):
         self.settings = settings
         self.storage = storage
         self.metadata_service = metadata_service
         self.prediction_repository = prediction_repository
         self.model_loader = model_loader
-        self.forecaster = DeterministicBaselineForecaster(settings)
+        self.forecaster = forecaster or DartsNBeatsForecaster(settings, model_loader)
 
     def process_next_pending(self) -> JobState | None:
         pending = self.metadata_service.list_pending_jobs()
@@ -55,8 +56,8 @@ class ProcessingJobRunner:
             dataset = self.metadata_service.get_dataset(job.dataset_id)
             if dataset is None:
                 raise ValueError("Dataset metadata not found")
-            observations = parse_epidemiological_csv(self.storage.read_bytes(dataset_file_key(job.dataset_id)))
-            forecast = self.forecaster.predict(observations)
+            series = parse_epidemiological_csv(self.storage.read_bytes(dataset_file_key(job.dataset_id)))
+            forecast = self.forecaster.predict(series)
             prediction_id = make_id("pred")
             prediction = Prediction(
                 prediction_id=prediction_id,
@@ -67,7 +68,7 @@ class ProcessingJobRunner:
                     epidemiological_event=dataset.epidemiological_event,
                     geographic_scope=dataset.geographic_scope,
                     reference_end=dataset.reference_end.isoformat(),
-                    observations=len(observations),
+                    observations=len(series),
                 ),
                 generated_at=utc_now_iso(),
                 forecast=forecast,

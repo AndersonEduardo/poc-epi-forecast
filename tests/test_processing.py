@@ -2,12 +2,22 @@ from pathlib import Path
 
 from app.config import Settings
 from app.model.loader import ModelLoader
+from app.model.preprocessing import EpidemiologicalSeries
 from app.scheduler.processing_job import ProcessingJobRunner
 from app.schemas.dataset import DatasetMetadata
 from app.schemas.job import JobState
+from app.schemas.prediction import ForecastPoint
 from app.services.metadata_service import MetadataService, dataset_file_key
 from app.services.prediction_service import PredictionRepository
 from app.services.storage import FilesystemStorage
+
+
+class FakeForecaster:
+    def predict(self, series: EpidemiologicalSeries) -> list[ForecastPoint]:
+        return [
+            ForecastPoint(date="2026-06-01", series="RO", point_estimate=1.0),
+            ForecastPoint(date="2026-06-01", series="AC", point_estimate=2.0),
+        ]
 
 
 def test_processing_runner_completes_pending_job(tmp_path) -> None:
@@ -39,7 +49,14 @@ def test_processing_runner_completes_pending_job(tmp_path) -> None:
         JobState(job_id=job_id, dataset_id=dataset_id, status="pending", created_at="2026-08-03T00:00:00Z")
     )
 
-    runner = ProcessingJobRunner(settings, storage, metadata_service, prediction_repository, ModelLoader(settings))
+    runner = ProcessingJobRunner(
+        settings,
+        storage,
+        metadata_service,
+        prediction_repository,
+        ModelLoader(settings, storage),
+        forecaster=FakeForecaster(),
+    )
     job = runner.process_next_pending()
 
     assert job is not None

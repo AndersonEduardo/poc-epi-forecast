@@ -1,38 +1,47 @@
 from __future__ import annotations
 
-import csv
-from datetime import date
-from io import StringIO
+from dataclasses import dataclass
+from io import BytesIO
 
-from pydantic import BaseModel
+import pandas as pd
 
-
-class Observation(BaseModel):
-    date: date
-    cases: float
+TIME_COLUMN = "data"
+NORTH_REGION_COLUMNS = ["RO", "AC", "AM", "RR", "PA", "AP", "TO"]
 
 
-def parse_epidemiological_csv(data: bytes) -> list[Observation]:
-    text = data.decode("utf-8-sig")
-    reader = csv.DictReader(StringIO(text))
-    if not reader.fieldnames:
-        raise ValueError("CSV must include a header row")
-    required = {"date", "cases"}
-    missing = required.difference(reader.fieldnames)
+@dataclass(frozen=True)
+class EpidemiologicalSeries:
+    dataframe: pd.DataFrame
+    time_col: str
+    value_cols: list[str]
+
+    def __len__(self) -> int:
+        return len(self.dataframe)
+
+
+def parse_epidemiological_csv(data: bytes) -> EpidemiologicalSeries:
+    try:
+        dataframe = pd.read_csv(BytesIO(data))
+    except Exception as exc:
+        raise ValueError("CSV could not be parsed") from exc
+
+    if dataframe.empty:
+        raise ValueError("CSV must include at least one observation")
+
+    required = {TIME_COLUMN, *NORTH_REGION_COLUMNS}
+    missing = required.difference(dataframe.columns)
     if missing:
         raise ValueError(f"CSV missing required columns: {', '.join(sorted(missing))}")
 
-    observations: list[Observation] = []
-    for line_number, row in enumerate(reader, start=2):
-        raw_date = (row.get("date") or "").strip()
-        raw_cases = (row.get("cases") or "").strip()
-        if not raw_date or not raw_cases:
-            raise ValueError(f"CSV has empty date or cases at line {line_number}")
-        try:
-            observations.append(Observation(date=date.fromisoformat(raw_date), cases=float(raw_cases)))
-        except ValueError as exc:
-            raise ValueError(f"CSV has invalid values at line {line_number}") from exc
+    parsed = dataframe[[TIME_COLUMN, *NORTH_REGION_COLUMNS]].copy()
+    parsed[TIME_COLUMN] = pd.to_datetime(parsed[TIME_COLUMN], errors="coerce")
+    if parsed[TIME_COLUMN].isna().any():
+        raise ValueError("CSV has invalid values in data column")
 
-    if not observations:
-        raise ValueError("CSV must include at least one observation")
-    return sorted(observations, key=lambda item: item.date)
+    for column in NORTH_REGION_COLUMNS:
+        parsed[column] = pd.to_numeric(parsed[column], errors="coerce")
+    if parsed[NORTH_REGION_COLUMNS].isna().any().any():
+        raise ValueError("CSV has invalid numeric values")
+
+    parsed = parsed.sort_values(TIME_COLUMN).reset_index(drop=True)
+    return EpidemiologicalSeries(dataframe=parsed, time_col=TIME_COLUMN, value_cols=list(NORTH_REGION_COLUMNS))

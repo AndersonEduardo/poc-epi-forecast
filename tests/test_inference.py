@@ -1,15 +1,19 @@
-from pathlib import Path
+import pandas as pd
 
-from app.config import Settings
-from app.model.inference import DeterministicBaselineForecaster
-from app.model.preprocessing import parse_epidemiological_csv
+from app.model.inference import _forecast_points
 
 
-def test_baseline_forecast_is_deterministic() -> None:
-    observations = parse_epidemiological_csv((Path(__file__).parent / "fixtures" / "reference_input.csv").read_bytes())
-    forecaster = DeterministicBaselineForecaster(Settings(forecast_horizon=3, scheduler_enabled=False))
+class FakeForecast:
+    def to_dataframe(self) -> pd.DataFrame:
+        return pd.DataFrame(
+            {"RO": [1.2345678], "AC": [2.0]},
+            index=pd.to_datetime(["2026-06-01"]),
+        )
 
-    forecast = forecaster.predict(observations)
 
-    assert [point.point_estimate for point in forecast] == [152.0, 162.0, 172.0]
-    assert [point.date for point in forecast] == ["2026-06-07", "2026-06-14", "2026-06-21"]
+def test_forecast_points_include_series_components() -> None:
+    forecast = _forecast_points(FakeForecast())
+
+    assert [point.series for point in forecast] == ["RO", "AC"]
+    assert [point.point_estimate for point in forecast] == [1.234568, 2.0]
+    assert [point.date for point in forecast] == ["2026-06-01", "2026-06-01"]

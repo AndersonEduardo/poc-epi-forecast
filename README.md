@@ -129,7 +129,7 @@ curl -X POST http://127.0.0.1:8000/datasets \
   -F "source=fixture"
 ```
 
-A resposta retorna `202 Accepted` com `dataset_id` e `job_id`. O scheduler busca jobs `pending`, executa a inferência baseline e salva a previsão.
+A resposta retorna `202 Accepted` com `dataset_id` e `job_id`. O scheduler busca jobs `pending`, carrega os artefatos do modelo N-BEATS, executa a inferência multissérie e salva a previsão.
 
 Consultar status:
 
@@ -146,15 +146,15 @@ curl http://127.0.0.1:8000/predictions/latest
 
 ## Contrato do CSV
 
-O CSV mínimo precisa das colunas:
+O CSV precisa da coluna temporal `data` e das colunas multissérie da região Norte:
 
 ```csv
-date,cases
-2026-05-03,100
-2026-05-10,112
+data,RO,AC,AM,RR,PA,AP,TO
+2026-01,1.0,2.0,3.0,4.0,5.0,6.0,7.0
+2026-02,1.2,2.2,3.2,4.2,5.2,6.2,7.2
 ```
 
-`date` deve estar em ISO `YYYY-MM-DD`; `cases` deve ser numérico.
+`data` deve ser uma data ou período mensal parseável, como `YYYY-MM` ou `YYYY-MM-DD`. As colunas `RO`, `AC`, `AM`, `RR`, `PA`, `AP` e `TO` devem ser numéricas.
 
 ## Inferência Local
 
@@ -162,7 +162,7 @@ date,cases
 uv run python scripts/local_inference.py --input tests/fixtures/reference_input.csv
 ```
 
-O baseline V1 calcula uma tendência determinística usando as observações recentes. Ele não inventa intervalo de incerteza; por isso `lower_bound` e `upper_bound` não aparecem na previsão.
+A inferência local carrega `model.pt`, `scaler.pkl` e metadados a partir do storage configurado. Antes de executá-la, publique os artefatos pelo notebook em `temp/train.ipynb` ou coloque os artefatos equivalentes no storage local/S3 configurado.
 
 ## Docker
 

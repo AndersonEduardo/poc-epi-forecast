@@ -13,3 +13,6 @@ __pycache__/
 !*.tfvars.example
 crash.log
 history_docs/
+temp/*
+!temp/train.ipynb
+!temp/README.md

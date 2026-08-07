@@ -23,7 +23,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.storage = build_storage(resolved_settings)
         app.state.metadata_service = MetadataService(app.state.storage)
         app.state.prediction_repository = PredictionRepository(app.state.storage)
-        app.state.model_loader = ModelLoader(resolved_settings)
+        app.state.model_loader = ModelLoader(resolved_settings, app.state.storage)
+        app.state.model_loader.load()
         app.state.metadata_service.requeue_processing_jobs("Application restarted while job was processing")
         app.state.processing_runner = ProcessingJobRunner(
             resolved_settings,
