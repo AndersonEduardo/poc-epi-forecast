@@ -7,7 +7,7 @@ Este diretório contém o notebook legado ajustado para operar como etapa de tre
 Por padrão, coloque o CSV de treino em:
 
 ```text
-temp/data/raw/incidencia_total.csv
+notebooks/data/raw/incidencia_total.csv
 ```
 
 Também é possível apontar outro arquivo sem editar o notebook:

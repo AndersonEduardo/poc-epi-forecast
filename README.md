@@ -162,7 +162,7 @@ data,RO,AC,AM,RR,PA,AP,TO
 uv run python scripts/local_inference.py --input tests/fixtures/reference_input.csv
 ```
 
-A inferência local carrega `model.pt`, `scaler.pkl` e metadados a partir do storage configurado. Antes de executá-la, publique os artefatos pelo notebook em `temp/train.ipynb` ou coloque os artefatos equivalentes no storage local/S3 configurado.
+A inferência local carrega `model.pt`, `scaler.pkl` e metadados a partir do storage configurado. Antes de executá-la, publique os artefatos pelo notebook em `notebooks/train.ipynb` ou coloque os artefatos equivalentes no storage local/S3 configurado.
 
 ## Docker
 
